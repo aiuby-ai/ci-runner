@@ -1,0 +1,8 @@
+{
+  "name": "aiuby-ci-runner",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "description": "Runner próprio da AIUBY: agente pull que executa jobs do CI, Ansible e migrações na rede do cliente.",
+  "engines": { "node": ">=22" }
+}

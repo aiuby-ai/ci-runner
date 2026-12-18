@@ -1,0 +1,54 @@
+# Publica as imagens públicas em ghcr.io/aiuby-ai. A versão vem dos arquivos; tag já publicada nunca é sobrescrita.
+name: Publicar imagens
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  imagem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        alvo: [runner, node, python, go, php, java, dotnet, ruby]
+    env:
+      ALVO: ${{ matrix.alvo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Construir e publicar
+        run: |
+          set -euo pipefail
+          if [ "$ALVO" = runner ]; then
+            versao="$(jq -r .version runner/package.json)"
+            destino="ghcr.io/aiuby-ai/ci-runner:$versao"
+          else
+            versao="$(sed -n "s/^export const EXECUTOR_VERSION = '\(.*\)'$/\1/p" runner/lib.mjs)"
+            destino="ghcr.io/aiuby-ai/executor-ci-$ALVO:$versao"
+          fi
+          [ -n "$versao" ]
+          if docker manifest inspect "$destino" >/dev/null 2>&1; then echo "já publicada: $destino"; exit 0; fi
+          if [ "$ALVO" = runner ]; then
+            docker build -t "$destino" runner
+          else
+            bash executor/build.sh "$versao" "$ALVO"
+            printf 'FROM aiuby-executor-ci-%s:%s\nLABEL org.opencontainers.image.source="https://github.com/aiuby-ai/ci-runner"\n' "$ALVO" "$versao" | docker build -t "$destino" -
+          fi
+          docker push "$destino"
+          echo "\`$destino\` \`$(docker inspect -f '{{index .RepoDigests 0}}' "$destino")\`" >> "$GITHUB_STEP_SUMMARY"
