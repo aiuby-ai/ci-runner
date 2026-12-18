@@ -25,19 +25,20 @@ spec:
       securityContext: { fsGroup: 10001 } # a chave fica legível só para o grupo do runner (não root)
       containers:
         - name: runner
-          image: ghcr.io/aiuby-ai/ci-runner:0.6.1
+          image: ghcr.io/aiuby-ai/ci-runner:0.6.2
           env:
             - { name: AIUBY_URL, value: https://aiuby.com }
             - { name: AIUBY_RUNNER_TOKEN_FILE, value: /etc/aiuby-runner/key }
             # Subpasta: a raiz do volume é do root e o runner (10001) precisa ser dono da pasta de trabalho.
             - { name: AIUBY_RUNNER_WORKDIR, value: /var/lib/aiuby-runner/work }
-            - { name: DOCKER_HOST, value: tcp://127.0.0.1:2375 }
+            - { name: DOCKER_HOST, value: "unix:///run/aiuby-docker/docker.sock" }
             # Este runner (com dind) atende pipeline, agente do Code Automation e banco; Ansible vai no runner separado abaixo.
             - { name: AIUBY_RUNNER_KINDS, value: "pipeline,code,db_apply,db_plan,db_changeset" }
           securityContext: { runAsNonRoot: true, runAsUser: 10001, allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
           volumeMounts:
             - { name: key, mountPath: /etc/aiuby-runner, readOnly: true }
             - { name: work, mountPath: /var/lib/aiuby-runner }
+            - { name: docker-sock, mountPath: /run/aiuby-docker }
           resources:
             limits: { cpu: "500m", memory: 512Mi }
         - name: dind
@@ -45,13 +46,17 @@ spec:
           securityContext: { privileged: true }
           env:
             - { name: DOCKER_TLS_CERTDIR, value: "" }
-          args: ["--host=tcp://127.0.0.1:2375"]
+          # `dockerd` explícito: sem ele, a imagem abre também 0.0.0.0:2375 sem autenticação. Só o soquete, do grupo do runner.
+          args: ["dockerd", "--host=unix:///run/aiuby-docker/docker.sock", "--group=10001"]
           volumeMounts:
             - { name: work, mountPath: /var/lib/aiuby-runner }
+            - { name: docker-sock, mountPath: /run/aiuby-docker }
       volumes:
         - name: key
           secret: { secretName: aiuby-ci-runner, defaultMode: 0440 }
         - name: work
+          emptyDir: {}
+        - name: docker-sock
           emptyDir: {}
 ---
 # Runner SÓ de Ansible (revisão M2): outra chave (cadastre um segundo runner), sem dind, sem AIUBY_DB_* e sem
@@ -75,7 +80,7 @@ spec:
       securityContext: { fsGroup: 10001 } # a chave fica legível só para o grupo do runner (não root)
       containers:
         - name: runner
-          image: ghcr.io/aiuby-ai/ci-runner:0.6.1
+          image: ghcr.io/aiuby-ai/ci-runner:0.6.2
           env:
             - { name: AIUBY_URL, value: https://aiuby.com }
             - { name: AIUBY_RUNNER_TOKEN_FILE, value: /etc/aiuby-runner/key }

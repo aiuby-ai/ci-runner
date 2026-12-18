@@ -2,7 +2,7 @@
 
 Run your [AIUBY](https://aiuby.com) CI/CD jobs on your own VM or Kubernetes cluster. The runner only opens outbound HTTPS connections: no inbound port is needed.
 
-Runner `0.6.1`, job images `0.22.1`, `linux/amd64`.
+Runner `0.6.2`, job images `0.22.1`, `linux/amd64`.
 
 ## VM with Docker
 
@@ -24,15 +24,15 @@ The installer asks for the key, pulls each image or builds it from this reposito
 Build the images and push them to a registry your cluster can read:
 
 ```bash
-git clone --depth 1 -b v0.6.1 https://github.com/aiuby-ai/ci-runner && cd ci-runner
-docker build -t REGISTRY/aiuby-ci-runner:0.6.1 runner
-docker push REGISTRY/aiuby-ci-runner:0.6.1
+git clone --depth 1 -b v0.6.2 https://github.com/aiuby-ai/ci-runner && cd ci-runner
+docker build -t REGISTRY/aiuby-ci-runner:0.6.2 runner
+docker push REGISTRY/aiuby-ci-runner:0.6.2
 bash executor/build.sh 0.22.1 node
 docker tag aiuby-executor-ci-node:0.22.1 REGISTRY/aiuby-executor-ci-node:0.22.1
 docker push REGISTRY/aiuby-executor-ci-node:0.22.1
 ```
 
-In `install.yaml`, replace both `image: ghcr.io/aiuby-ai/ci-runner:0.6.1` lines with your runner image and add `{ name: AIUBY_RUNNER_IMAGE_NODE22, value: REGISTRY/aiuby-executor-ci-node:0.22.1 }` to the first Deployment. The Docker sidecar pulls the job image without registry credentials, so that repository must allow anonymous reads from the cluster network. Then:
+In `install.yaml`, replace both `image: ghcr.io/aiuby-ai/ci-runner:0.6.2` lines with your runner image and add `{ name: AIUBY_RUNNER_IMAGE_NODE22, value: REGISTRY/aiuby-executor-ci-node:0.22.1 }` to the first Deployment. The Docker sidecar pulls the job image without registry credentials, so that repository must allow anonymous reads from the cluster network. Then:
 
 ```bash
 kubectl create namespace aiuby-runner
