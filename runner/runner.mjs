@@ -24,7 +24,7 @@ import { createHash } from 'node:crypto'
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { applyChangesets, changesetsOf, planHash } from './changesets.mjs'
-import { cacheArchiveProblem, cachePlan, containerHardening, dbConnectionEnv, decodeSpec, envFile, executorImage, executorSpec, isCommitSha, isDatabaseSlug, isRelativePath, migrationSqlProblem, parseDockerStats, runnerKinds, servicesOf, tail, VERSION } from './lib.mjs'
+import { cacheArchiveProblem, cachePlan, connectionProblem, containerHardening, dbConnectionEnv, decodeSpec, envFile, executorImage, executorSpec, isCommitSha, isDatabaseSlug, isRelativePath, migrationSqlProblem, parseDockerStats, runnerKinds, servicesOf, tail, VERSION } from './lib.mjs'
 
 const BASE = (process.env.AIUBY_URL ?? 'https://aiuby.com').replace(/\/+$/, '')
 if (!BASE.startsWith('https://')) throw new Error('AIUBY_URL precisa ser https:// (a chave do runner vai no cabeçalho)')
@@ -306,7 +306,7 @@ async function main() {
     try {
       ;({ job } = await postJson('/claim', { agentVersion: VERSION, waitSeconds: 20, kinds: KINDS }))
     } catch (error) {
-      console.error(`[aiuby-runner] ${error.message}; nova tentativa em 10 s`)
+      console.error(`[aiuby-runner] ${connectionProblem(error)}; nova tentativa em 10 s`)
       await new Promise((r) => setTimeout(r, 10_000))
       continue
     }

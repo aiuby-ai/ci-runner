@@ -1,6 +1,6 @@
 // Funções puras do runner próprio da AIUBY (sem rede, sem processo): testadas em tests/unit/ci-runner.test.ts.
 
-export const VERSION = '0.6.2'
+export const VERSION = '0.6.3'
 export const MAX_LOG = 32 * 1024
 
 /** Presets de cache → tipos (`deps`, `build`); espelha lib/delivery-ops/plugins.ts. */
@@ -149,3 +149,10 @@ export function runnerKinds(value) {
 }
 
 export const isCommitSha = (v) => typeof v === 'string' && /^[0-9a-f]{40}$/.test(v)
+
+/** 0.6.3: "fetch failed" esconde o motivo em `cause` (DNS, TLS, conexão recusada): o log diz qual foi. */
+export function connectionProblem(error) {
+  const cause = error?.cause
+  const detail = [cause?.code, cause?.message].filter(Boolean).join(': ')
+  return `sem conexão com a AIUBY: ${error?.message ?? error}${detail ? ` (${detail.slice(0, 200)})` : ''}`
+}

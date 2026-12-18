@@ -25,7 +25,7 @@ spec:
       securityContext: { fsGroup: 10001 } # a chave fica legível só para o grupo do runner (não root)
       containers:
         - name: runner
-          image: ghcr.io/aiuby-ai/ci-runner:0.6.2
+          image: ghcr.io/aiuby-ai/ci-runner:0.6.3
           env:
             - { name: AIUBY_URL, value: https://aiuby.com }
             - { name: AIUBY_RUNNER_TOKEN_FILE, value: /etc/aiuby-runner/key }
@@ -80,7 +80,7 @@ spec:
       securityContext: { fsGroup: 10001 } # a chave fica legível só para o grupo do runner (não root)
       containers:
         - name: runner
-          image: ghcr.io/aiuby-ai/ci-runner:0.6.2
+          image: ghcr.io/aiuby-ai/ci-runner:0.6.3
           env:
             - { name: AIUBY_URL, value: https://aiuby.com }
             - { name: AIUBY_RUNNER_TOKEN_FILE, value: /etc/aiuby-runner/key }

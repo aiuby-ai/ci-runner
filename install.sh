@@ -7,7 +7,7 @@
 # languages; the saved key is kept. Extra settings (AIUBY_RUNNER_KINDS, AIUBY_DB_...) go in /etc/aiuby-runner/runner.env.
 # Each image is pulled when available; otherwise it is built here, from this repository at the same version.
 set -euo pipefail
-RUNNER_VERSION=0.6.2
+RUNNER_VERSION=0.6.3
 EXECUTOR_VERSION=0.22.1
 CONF=/etc/aiuby-runner
 WORK=/var/lib/aiuby-runner
