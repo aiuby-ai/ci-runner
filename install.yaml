@@ -1,4 +1,5 @@
-# aiuby-ci-runner no Kubernetes do cliente (YAML puro, com as imagens públicas da AIUBY).
+# aiuby-ci-runner no Kubernetes do cliente (YAML puro, com as imagens de ghcr.io/aiuby-ai; sem acesso a elas, publique no seu registro e
+# troque `image:` e AIUBY_RUNNER_IMAGE_NODE22: README, seção Kubernetes).
 #
 # Antes de aplicar, crie o Secret com a chave do runner (aparece uma vez, no cadastro do runner):
 #   kubectl create namespace aiuby-runner
@@ -24,7 +25,7 @@ spec:
       securityContext: { fsGroup: 10001 } # a chave fica legível só para o grupo do runner (não root)
       containers:
         - name: runner
-          image: ghcr.io/aiuby-ai/ci-runner:0.6.0
+          image: ghcr.io/aiuby-ai/ci-runner:0.6.1
           env:
             - { name: AIUBY_URL, value: https://aiuby.com }
             - { name: AIUBY_RUNNER_TOKEN_FILE, value: /etc/aiuby-runner/key }
@@ -74,7 +75,7 @@ spec:
       securityContext: { fsGroup: 10001 } # a chave fica legível só para o grupo do runner (não root)
       containers:
         - name: runner
-          image: ghcr.io/aiuby-ai/ci-runner:0.6.0
+          image: ghcr.io/aiuby-ai/ci-runner:0.6.1
           env:
             - { name: AIUBY_URL, value: https://aiuby.com }
             - { name: AIUBY_RUNNER_TOKEN_FILE, value: /etc/aiuby-runner/key }

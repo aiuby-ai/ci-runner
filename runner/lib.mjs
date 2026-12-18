@@ -1,6 +1,6 @@
 // Funções puras do runner próprio da AIUBY (sem rede, sem processo): testadas em tests/unit/ci-runner.test.ts.
 
-export const VERSION = '0.6.0'
+export const VERSION = '0.6.1'
 export const MAX_LOG = 32 * 1024
 
 /** Presets de cache → tipos (`deps`, `build`); espelha lib/delivery-ops/plugins.ts. */

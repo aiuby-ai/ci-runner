@@ -146,7 +146,7 @@ async function runPipeline(job, tmp) {
   try {
     const missing = await pullIfMissing(image, (c) => { child = c })
     if (cancelled) return { state: 'failed', message: 'cancelado' }
-    if (missing) return { state: 'failed', message: `não foi possível baixar ${image}`.slice(0, 300), log: tail(missing) }
+    if (missing) return { state: 'failed', message: `imagem ${image} ausente; rode o instalador do runner com a linguagem do job`.slice(0, 300), log: tail(missing) }
     await run('docker', ['network', 'create', network])
     for (const s of services) {
       const sEnv = join(tmp, `svc-${s.name}.env`)
