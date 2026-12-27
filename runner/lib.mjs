@@ -1,6 +1,6 @@
 // Funções puras do runner próprio da AIUBY (sem rede, sem processo): testadas em tests/unit/ci-runner.test.ts.
 
-export const VERSION = '0.6.3'
+export const VERSION = '0.6.4'
 export const MAX_LOG = 32 * 1024
 
 /** Presets de cache → tipos (`deps`, `build`); espelha lib/delivery-ops/plugins.ts. */
@@ -65,7 +65,7 @@ export function tail(text, secrets = []) {
 }
 
 /** Versão do executor de CI publicada em ghcr.io/aiuby-ai (a mesma de infra/executor-ci/build.sh). */
-export const EXECUTOR_VERSION = '0.22.1'
+export const EXECUTOR_VERSION = '0.24.0'
 const PUBLIC_EXECUTORS = { node22: 'node', python312: 'python', go126: 'go', php83: 'php', java21: 'java', dotnet8: 'dotnet', ruby33: 'ruby' }
 
 /**

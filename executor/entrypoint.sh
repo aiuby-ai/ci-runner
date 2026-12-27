@@ -1,6 +1,6 @@
 #!/bin/sh
-# Executor de CI (ADR-E06), 0.22.1. Uma execução = UM job de pipeline: clone raso (repositório público; privado só
-# com EXECUTOR_CLONE_AUTH=platform, token de leitura pela rota assinada git-credential),
+# Executor de CI (ADR-E06), 0.24.0. Uma execução = UM job de pipeline: clone raso (repositório público; privado só
+# com EXECUTOR_CLONE_AUTH=platform, token de leitura pela rota assinada git-credential, do GitHub ou do Code Repository da AIUBY),
 # steps em sequência como usuário sem privilégio (uid 10002), relatórios (JUnit, cobertura) e um
 # retorno assinado. Roda no Cloud Run Jobs com conta de serviço sem papéis; nunca na VPS.
 #
@@ -9,6 +9,9 @@
 # final ANTES de qualquer step (o código do cliente não consegue mudar o que é revisado), roda os steps
 # (preparação e teste do repositório) e devolve `kind: "code_patch"` assinado. Repositório privado:
 # token SÓ LEITURA do Cortex buscado uma vez (modelo "pull", como o executor de scanners), via askpass.
+#
+# 0.23.0 (Code Repository): no modo ci, EXECUTOR_GIT_PROVIDER=aiuby clona de https://git.aiuby.com/<espaço>/<repo>.git
+# (host fixo) com o token aiubygit_ buscado pela mesma rota assinada git-credential e entregue só pelo askpass-aiuby.sh.
 #
 # 0.22.1 (runner próprio): o env do step aceita as variáveis de cache de npm, pnpm, pip e build do Go, só quando apontam
 # para /aiuby-cache (a pasta que o runner do cliente monta). Antes o job com esses presets era recusado. O gerenciado não muda.
@@ -97,7 +100,8 @@
 # Entrada (variáveis, overrides de uma execução):
 #   EXECUTOR_JOB_ID           id do job na plataforma (uuid)
 #   EXECUTOR_DISPATCH_KEY     <id>-<tentativa> (identifica a execução no provedor)
-#   EXECUTOR_REPO_URL         só https://github.com/<dono>/<repo> (público; clone sem credencial)
+#   EXECUTOR_REPO_URL         só https://github.com/<dono>/<repo> (público; clone sem credencial); com EXECUTOR_GIT_PROVIDER=aiuby,
+#                             só https://git.aiuby.com/<espaço>/<repo>.git (espaço [a-z0-9][a-z0-9-]{0,38}, repo [a-z0-9][a-z0-9._-]{0,99}, sem `..` nem porta)
 #   EXECUTOR_REF              branch, tag ou commit
 #   EXECUTOR_CI_SPEC          base64 de {version:1, steps:[{name,run,timeout,env}], reports:{junit:[...], coverage}, artifacts:[...],
 #                             variables:{NOME:valor} (0.5.0), secrets:[NOME] (0.5.0: só nomes; os valores são buscados em <callback>/../secrets)}
@@ -111,12 +115,16 @@
 #   EXECUTOR_LOAD_PLAN        (load, 0.21.1) base64url do plano {v, max_rps, max_seconds, timeout_ms, s:[{name,method,url,rps,durationSeconds,phases?}]}
 #   No modo load, EXECUTOR_CALLBACK_URL é https://<host>/api/platform/resilience/load-runs/<id>/result.
 #   EXECUTOR_PATCH            (patch) base64 do diff unificado (≤ 24 KiB)
-#   EXECUTOR_CLONE_AUTH       (patch, opcional) `cortex`: busca o token só leitura em <callback>/../credential
+#   EXECUTOR_CLONE_AUTH       (ci, opcional) `platform`: token de leitura em <callback>/../git-credential (GitHub: ghs_/github_pat_;
+#                             Code Repository: aiubygit_, obrigatório com EXECUTOR_GIT_PROVIDER=aiuby)
+#                             (patch, opcional) `cortex`: busca o token só leitura em <callback>/../credential
 #                             (patch, rodada 2 do Cosmos) `gitlab`: token de projeto do GitLab pela mesma rota, só com EXECUTOR_GIT_PROVIDER=gitlab
 #   EXECUTOR_GIT_PROVIDER     (opcional) vazio/`github` (padrão, caminho de sempre) ou `gitlab`: aceita
 #                             https://<host>[:porta]/<grupo>[/<subgrupo>...]/<projeto>[.git] (gitlab.com ou self-managed;
 #                             IP literal, localhost, .local/.internal recusados). O token vai só pelo askpass-gitlab.sh
 #                             (usuário oauth2), nunca na URL, em argumento nem no log.
+#                             (0.23.0) `aiuby`: Code Repository da AIUBY, SÓ no modo ci e SÓ com EXECUTOR_CLONE_AUTH=platform;
+#                             host fixo git.aiuby.com, token só pelo askpass-aiuby.sh (usuário x-token).
 #   No modo patch, EXECUTOR_CALLBACK_URL é https://<host>/api/platform/code-automation/runs/<id>/result.
 #
 # Retorno: POST com x-aiuby-timestamp e x-aiuby-signature = v1=HMAC-SHA256(segredo, "timestamp.corpo")
@@ -161,6 +169,20 @@ private_addr() {
   return 1
 }
 # <<< guarda-host-gitlab
+# >>> guarda-git-aiuby (testada em tests/unit/executor-aiuby-git.test.ts: o teste extrai este bloco)
+# Code Repository da AIUBY (0.23.0): host FIXO, nada de host vindo de variável. $1 = EXECUTOR_REPO_URL.
+aiuby_repo_url_ok() {
+  [ "$(printf '%s' "$1" | wc -l)" -eq 0 ] || return 1  # uma linha só (o grep -x casaria qualquer linha)
+  printf '%s\n' "$1" | grep -Eqx 'https://git\.aiuby\.com/[a-z0-9][a-z0-9-]{0,38}/[a-z0-9][a-z0-9._-]{0,99}\.git' || return 1
+  case "$1" in *..*) return 1 ;; esac
+  return 0
+}
+# Só nos modos ci (pipelines) e patch (0.24.0, Code Automation) e só com a credencial da plataforma (sem ela o clone
+# falharia com 401). $1 = modo, $2 = EXECUTOR_CLONE_AUTH.
+aiuby_mode_ok() { { [ "$1" = ci ] || [ "$1" = patch ]; } && [ "$2" = platform ]; }
+# Formato do token do Code Repository (lib/code-hosting/service.ts): aiubygit_ + 43 caracteres base64url.
+AIUBY_TOKEN_RE='aiubygit_[A-Za-z0-9_-]{43}'
+# <<< guarda-git-aiuby
 [ "$(id -u)" = 0 ] || fail_early "o orquestrador precisa começar como root (separação do usuário dos steps)"
 
 NL='
@@ -194,10 +216,14 @@ case "$MODE" in ci|patch|dast|update|load) ;; *) fail_early "EXECUTOR_MODE invá
 # 0.7.0: `platform` no modo ci (repositório privado no CI: token de LEITURA só daquele repositório, do GitHub App
 # ou o colado, buscado em <callback>/../git-credential). `cortex` continua só no modo patch.
 case "$CLONE_AUTH" in ''|cortex|platform|gitlab) ;; *) fail_early "EXECUTOR_CLONE_AUTH inválido" ;; esac
-case "$MODE:$CLONE_AUTH" in *:|patch:cortex|update:cortex|ci:platform|patch:gitlab) ;; *) fail_early "EXECUTOR_CLONE_AUTH não vale neste modo" ;; esac
+case "$MODE:$CLONE_AUTH" in *:|patch:cortex|update:cortex|ci:platform|patch:gitlab|patch:platform) ;; *) fail_early "EXECUTOR_CLONE_AUTH não vale neste modo" ;; esac
 # Rodada 2 do Cosmos: GitLab (gitlab.com e self-managed) só no modo patch do Code Automation; o GitHub segue como sempre.
-case "$GIT_PROVIDER" in ''|github) GIT_PROVIDER=github ;; gitlab) ;; *) fail_early "EXECUTOR_GIT_PROVIDER inválido" ;; esac
-[ "$GIT_PROVIDER" = github ] || [ "$MODE" = patch ] || fail_early "EXECUTOR_GIT_PROVIDER=gitlab só no modo patch"
+# 0.23.0: `aiuby` (Code Repository, git.aiuby.com) no modo ci; 0.24.0: também no patch; sempre com EXECUTOR_CLONE_AUTH=platform.
+# `patch:platform` só existe com aiuby (GitHub no patch segue com cortex).
+case "$GIT_PROVIDER" in ''|github) GIT_PROVIDER=github ;; gitlab|aiuby) ;; *) fail_early "EXECUTOR_GIT_PROVIDER inválido" ;; esac
+[ "$GIT_PROVIDER" != gitlab ] || [ "$MODE" = patch ] || fail_early "EXECUTOR_GIT_PROVIDER=gitlab só no modo patch"
+[ "$GIT_PROVIDER" != aiuby ] || aiuby_mode_ok "$MODE" "$CLONE_AUTH" || fail_early "EXECUTOR_GIT_PROVIDER=aiuby só nos modos ci e patch com EXECUTOR_CLONE_AUTH=platform"
+[ "$MODE:$CLONE_AUTH" != patch:platform ] || [ "$GIT_PROVIDER" = aiuby ] || fail_early "EXECUTOR_CLONE_AUTH=platform no modo patch só com EXECUTOR_GIT_PROVIDER=aiuby"
 [ "$CLONE_AUTH" != gitlab ] || [ "$GIT_PROVIDER" = gitlab ] || fail_early "EXECUTOR_CLONE_AUTH=gitlab exige EXECUTOR_GIT_PROVIDER=gitlab"
 [ "$GIT_PROVIDER" != gitlab ] || [ -z "$CLONE_AUTH" ] || [ "$CLONE_AUTH" = gitlab ] || fail_early "repositório GitLab só com EXECUTOR_CLONE_AUTH vazio ou gitlab"
 [ "$MODE" = patch ] || [ "$MODE" = update ] || [ -z "$PATCH_B64" ] || fail_early "EXECUTOR_PATCH só nos modos patch e update"
@@ -270,6 +296,8 @@ if [ "$GIT_PROVIDER" = gitlab ]; then
   GIT_PIN_ADDR="$(printf '%s\n' $GIT_ADDRS | grep -v ':' | head -n 1)"
   if [ -n "$GIT_PIN_ADDR" ]; then GIT_PIN="$GIT_HOST:$GIT_PORT:$GIT_PIN_ADDR"
   else GIT_PIN="$GIT_HOST:$GIT_PORT:[$(printf '%s\n' $GIT_ADDRS | head -n 1)]"; fi
+elif [ "$GIT_PROVIDER" = aiuby ]; then
+  aiuby_repo_url_ok "$REPO_URL" || fail_early "EXECUTOR_REPO_URL: só https://git.aiuby.com/<espaço>/<repo>.git no Code Repository"
 else
 echo "$REPO_URL" | grep -Eqx 'https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}' || fail_early "EXECUTOR_REPO_URL: só https://github.com/<dono>/<repo>"
 fi
@@ -439,7 +467,8 @@ if [ "$MODE" = update ]; then
   [ "$("$JQ" '.commands | length' "$OUT/update.json")" -gt 0 ] || [ -s "$OUT/patch" ] || fail_early "EXECUTOR_UPDATE sem comando e sem patch"
 fi
 [ -z "$CLONE_AUTH" ] || [ -n "$CALLBACK_URL" ] || fail_early "EXECUTOR_CLONE_AUTH exige EXECUTOR_CALLBACK_URL"
-if [ "$CLONE_AUTH" = platform ]; then
+# 0.24.0: no modo patch a credencial vem da rota do Code Automation (`credential`), também para o Code Repository.
+if [ "$CLONE_AUTH" = platform ] && [ "$MODE" = ci ]; then
   CREDENTIAL_URL="${CALLBACK_URL%/result}/git-credential"; CREDENTIAL_CONTEXT=git-credential
 else
   CREDENTIAL_URL="${CALLBACK_URL%/result}/credential"; CREDENTIAL_CONTEXT=credential
@@ -518,6 +547,9 @@ fetch_credential() {
     tok_len="$(as_build sh -c 'wc -c <"$1"' sh "$CRED/token" | tr -d ' ')"
     [ "$tok_len" -ge 20 ] && [ "$tok_len" -le 301 ] || return 1
     printf '%s' "$GIT_ORIGIN" | as_build sh -c 'umask 077 && cat >"$1/origin"' sh "$CRED" || return 1
+  elif [ "$GIT_PROVIDER" = aiuby ]; then
+    # 0.23.0: token do Code Repository (rota git-credential no ci; 0.24.0: rota credential no patch); o tamanho exato vem do regex.
+    as_build grep -Eqx "$AIUBY_TOKEN_RE" "$CRED/token" || return 1
   else
   as_build grep -Eqx '(github_pat_[A-Za-z0-9_]{20,250}|ghs_[A-Za-z0-9_.-]+)' "$CRED/token" || return 1
   tok_len="$(as_build sh -c 'wc -c <"$1"' sh "$CRED/token" | tr -d ' ')"
@@ -540,7 +572,12 @@ fetch_repo() {
   [ -n "$CLONE_AUTH" ] || { git_fetch env; return; }
   fetch_credential || { CLONE_ERROR=credential_failed; drop_cred; return 1; }
   set +e
-  if [ "$CLONE_AUTH" = gitlab ]; then ASKPASS=/opt/executor/askpass-gitlab.sh; else ASKPASS=/opt/executor/askpass.sh; fi
+  # O askpass segue o provedor: GitLab (origem gravada ao lado do token), Code Repository (origem fixa git.aiuby.com) ou GitHub.
+  case "$GIT_PROVIDER" in
+    gitlab) ASKPASS=/opt/executor/askpass-gitlab.sh ;;
+    aiuby) ASKPASS=/opt/executor/askpass-aiuby.sh ;;
+    *) ASKPASS=/opt/executor/askpass.sh ;;
+  esac
   git_fetch env GIT_ASKPASS="$ASKPASS"
   code=$?
   set -e

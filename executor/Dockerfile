@@ -1,4 +1,4 @@
-# Imagem do executor de CI (ADR-E06), versão 0.22.0 (0.22.0: imagem ruby33 (bases/ruby33.Dockerfile) e segredos buscados também no modo patch (ambientes do Code Automation), só no entrypoint; 0.21.1: modo `load`, gerador de carga gerenciado (load.mjs, só na variante node), e log de 256 KiB por step nos modos patch/update, só no entrypoint; 0.21.0: hosts e pg_hba dos services, só no entrypoint; 0.20.0: imagens java21 e dotnet8 (bases/), preset de cache nuget, job longo
+# Imagem do executor de CI (ADR-E06), versão 0.24.0 (0.24.0: Code Repository também no modo patch do Code Automation, só no entrypoint; 0.23.0: askpass-aiuby.sh para clonar do Code Repository da AIUBY, git.aiuby.com, no modo ci; 0.22.0: imagem ruby33 (bases/ruby33.Dockerfile) e segredos buscados também no modo patch (ambientes do Code Automation), só no entrypoint; 0.21.1: modo `load`, gerador de carga gerenciado (load.mjs, só na variante node), e log de 256 KiB por step nos modos patch/update, só no entrypoint; 0.21.0: hosts e pg_hba dos services, só no entrypoint; 0.20.0: imagens java21 e dotnet8 (bases/), preset de cache nuget, job longo
 # (`long` na especificação) e `services` postgres/redis no próprio contêiner, com o PostgreSQL 17 e o Redis 8 do Alpine e o
 # usuário 10003 dos serviços; 0.19.0: presets de cache yarn, pnpm e maven, só no entrypoint; 0.18.0: modo `update` da atualização de dependência sem IA, só no entrypoint; 0.17.0: espelhos de dependências do Artifact Registry, EXECUTOR_MIRRORS; 0.16.0: Node 24 das actions do GitHub em /opt/executor/actions-node,
 # fora do PATH, e o modo GitHub do entrypoint (gha.sh); 0.11.0: imagens php83 e flutter344, ambiente base dos steps
@@ -44,12 +44,12 @@ RUN apk add --no-cache git jq curl ca-certificates tini su-exec bash build-base 
  && if [ -d /go ]; then chown root:root /go /go/bin /go/src 2>/dev/null; chmod 0755 /go; chmod 0755 /go/bin /go/src 2>/dev/null || true; fi \
  && apk info -v 2>/dev/null | sort >/opt/executor/sbom-apk.txt
 COPY entrypoint.sh /opt/executor/entrypoint.sh
-COPY askpass.sh askpass-gitlab.sh /opt/executor/
+COPY askpass.sh askpass-gitlab.sh askpass-aiuby.sh /opt/executor/
 COPY dast.mjs dast-blocklist.json load.mjs /opt/executor/
 COPY gha.sh gha-log.awk gha-file.awk actions-extract.mjs update-plan.jq patch-files.jq /opt/executor/
 # --chown/--chmod no COPY: um chmod num RUN depois duplicaria os ~130 MB do binário numa camada nova.
 COPY --from=actions-node --chown=0:0 --chmod=0555 /usr/local/bin/node /opt/executor/actions-node/bin/node
-RUN chmod 0555 /opt/executor/entrypoint.sh /opt/executor/askpass.sh /opt/executor/askpass-gitlab.sh && chmod 0444 /opt/executor/dast.mjs /opt/executor/dast-blocklist.json /opt/executor/load.mjs \
+RUN chmod 0555 /opt/executor/entrypoint.sh /opt/executor/askpass.sh /opt/executor/askpass-gitlab.sh /opt/executor/askpass-aiuby.sh && chmod 0444 /opt/executor/dast.mjs /opt/executor/dast-blocklist.json /opt/executor/load.mjs \
  && chmod 0444 /opt/executor/update-plan.jq /opt/executor/patch-files.jq /opt/executor/gha.sh /opt/executor/gha-log.awk /opt/executor/gha-file.awk /opt/executor/actions-extract.mjs \
  && for f in /opt/executor/image-env /opt/executor/step-nproc; do [ ! -e "$f" ] || { chown root:root "$f"; chmod 0444 "$f"; }; done
 # Conferências do build (falha = imagem não sai):

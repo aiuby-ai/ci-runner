@@ -8,7 +8,8 @@
 #   Ex.: bash infra/executor-ci/build.sh 0.21.1 java dotnet
 # A flutter344 é grande (~9,9 GB descomprimida, ~3,5 GB no registro) e o build leva ~10 min: rode um build pesado por vez.
 set -euo pipefail
-VERSION="${1:-0.22.1}"
+# Padrão = versão pública do runner próprio (infra/ci-runner/lib.mjs, ghcr), a mesma dos jobs gerenciados.
+VERSION="${1:-0.24.0}"
 shift || true
 WANT="${*:-node python go php java dotnet ruby}"
 DIR="$(cd "$(dirname "$0")" && pwd)"
